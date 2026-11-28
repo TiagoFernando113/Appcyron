@@ -145,6 +145,32 @@
   .fx-t { flex: 1 1 auto; font-size: 14px; color: var(--texto); }
   .fx-e { font-size: 11px; font-weight: 700; color: var(--fraco); background: #1e1f22; border-radius: 20px; padding: 2px 9px; }
   .fx-e.on { color: var(--verde); background: rgba(35,165,90,.14); }
+  /* Interruptor (ligar/desligar função). */
+  .sw { flex: 0 0 auto; width: 46px; height: 27px; border-radius: 20px; border: 0; cursor: pointer;
+    background: #3a3c42; position: relative; transition: background .15s; padding: 0; }
+  .sw .dot { position: absolute; top: 3px; left: 3px; width: 21px; height: 21px; border-radius: 50%;
+    background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .sw.on { background: var(--verde); }
+  .sw.on .dot { left: 22px; }
+  .sw:disabled { opacity: .5; cursor: default; }
+  /* Modal de confirmação. */
+  .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.55); padding: 20px; }
+  .modal[hidden] { display: none; }
+  .modal-cx { background: var(--painel); border: 1px solid var(--linha); border-radius: 14px; padding: 18px 18px 14px;
+    max-width: 360px; width: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .modal-txt { font-size: 15px; color: var(--forte); line-height: 1.4; }
+  .modal-bt { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+  .mbt { border: 0; border-radius: 9px; padding: 9px 16px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .mbt-sec { background: var(--linha); color: var(--texto); }
+  .mbt-pri { background: var(--azul); color: #fff; }
+  /* Aviso curto (toast). */
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60; max-width: 90%;
+    background: #1e1f22; color: var(--forte); border: 1px solid var(--linha); border-radius: 10px;
+    padding: 11px 15px; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+  .toast[hidden] { display: none; }
+  .toast.ok { border-color: rgba(35,165,90,.5); }
+  .toast.erro { border-color: rgba(240,71,71,.5); }
   /* Ranking: o nome inteiro em cima, número à direita, barra embaixo. Na
      versão de antes o nome tinha 90px e virava "Bandeira ...", "Salas por...". */
   .barras-h { display: flex; flex-direction: column; gap: 9px; }
@@ -280,7 +306,19 @@
   </div>
 </div>
 
+<!-- Confirmação de ligar/desligar função, e aviso curto (toast). -->
+<div id="confirma" class="modal" hidden>
+  <div class="modal-cx">
+    <div class="modal-txt" id="confirma-txt"></div>
+    <div class="modal-bt">
+      <button class="mbt mbt-sec" id="confirma-nao">Cancelar</button>
+      <button class="mbt mbt-pri" id="confirma-sim">Confirmar</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
 <!-- Mudou o app.js? Suba este numero: e ele que faz o navegador buscar o novo. -->
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
