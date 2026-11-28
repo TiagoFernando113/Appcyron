@@ -272,7 +272,8 @@ function desenharServidores() {
 }
 
 function desenharCanais() {
-  let html = "", catAtual = null;
+  let html = '<div class="ch stats-ch' + (E.c === "__stats__" ? " atual" : "") + '" data-c="__stats__" title="Os números deste servidor">' +
+    '<span class="h">📊</span><span class="n">Visão geral</span></div>', catAtual = null;
   for (const c of E.canais) {
     if (c.categoria !== catAtual) { catAtual = c.categoria; if (catAtual) html += '<div class="cat">' + esc(catAtual) + "</div>"; }
     html += '<div class="ch' + (c.id === E.c ? " atual" : "") + '" data-c="' + esc(c.id) + '" title="' + esc(c.topico) + '">' +
@@ -656,6 +657,7 @@ function desenharTabelaDoPainel() {
 }
 
 async function abrirCanal(c) {
+  if (c === "__stats__") return abrirStatsDoServidor();
   E.c = c; E.canal = E.canais.find((x) => x.id === c) || null; E.msgs = []; pararPoll();
   desenharMeio();
   const dm = !!(E.canal && E.canal.tipo === "privado");
@@ -677,6 +679,73 @@ async function abrirCanal(c) {
     avisarCanalAoVivo();
     comecarPoll();
   } catch (e) { erroNa("msgs", e); }
+}
+
+/* ---------------- Visão geral de um servidor (Fase 1 do app) ----------------
+   Uma "aba" fixa no topo da lista de canais (data-c="__stats__"). Abre no lugar
+   das mensagens e mostra os mesmos números do painel do site, mas só deste
+   servidor: traduções, idiomas, cache, cotas do mês e estado das funções. */
+async function abrirStatsDoServidor() {
+  E.c = "__stats__"; E.canal = null; E.msgs = []; pararPoll(); avisarCanalAoVivo();
+  if (E.modo === "servidor") desenharCanais();
+  const s = E.servidores.find((x) => x.id === E.g);
+  $("nome-c").textContent = "📊 Visão geral" + (s ? " · " + s.nome : "");
+  $("aovivo").hidden = true;
+  $("escrever").hidden = true;
+  $("msgs").innerHTML = '<div class="vazio">Carregando os números…</div>';
+  mostrarColuna("m");
+  try {
+    const st = await api("/visao/servidor?g=" + encodeURIComponent(E.g));
+    if (E.c !== "__stats__") return;
+    desenharStatsServidor(st);
+    $("rolo-m").scrollTop = 0;
+  } catch (e) { erroNa("msgs", e); }
+}
+
+function tileStat(ic, t, v, sub, cor) {
+  return '<div class="tile" style="--ac:' + cor + '"><div class="ti">' + ic + " " + esc(t) + "</div>" +
+    '<div class="tv">' + esc(v) + "</div>" + (sub ? '<div class="ts">' + esc(sub) + "</div>" : "") + "</div>";
+}
+
+function desenharStatsServidor(st) {
+  const soma7 = (st.dias7 || []).reduce((a, d) => a + (Number(d.t) || 0), 0);
+  const m = st.mes || {};
+  const totalMes = (Number(m.traducoes) || 0) + (Number(m.cache) || 0);
+  const pctCache = totalMes ? Math.round(((Number(m.cache) || 0) / totalMes) * 100) : 0;
+  const tiles = '<div class="tiles">' +
+    tileStat("🌐", "Traduções", milhar(st.traducoes), "desde que a CYRON chegou", "#5865f2") +
+    tileStat("📈", "Últimos 7 dias", milhar(soma7), "traduções na semana", "#eb459e") +
+    tileStat("🗣️", "Idiomas", milhar(st.idiomas), milhar(st.salas) + " sala" + (st.salas === 1 ? "" : "s"), "#23a55a") +
+    tileStat("💾", "Do cache", milhar(st.cache), "traduções que não gastaram cota", "#00a8fc") +
+    "</div>";
+  const cotas = '<div class="bloco"><div class="bloco-t">📅 Cotas deste mês</div><div class="tiles">' +
+    tileStat("🌐", "Traduções no mês", milhar(m.traducoes), "", "#5865f2") +
+    tileStat("🔑", "Caracteres Azure", milhar(m.azure), "a chave com cota", "#f0b232") +
+    tileStat("💾", "Veio do cache", pctCache + "%", "de graça", "#23a55a") +
+    '</div><div class="dim" style="margin-top:10px">Só a chave Azure do dono tem cota mensal. Bandeira, botão, motor grátis e cache não entram nessa conta. O limite depende do plano Azure.</div></div>';
+  const func = st.funcoes || {};
+  const linha = (lig, txt) => '<div class="fx"><span class="fx-i">' + (lig ? "🟢" : "⚪") + "</span>" +
+    '<span class="fx-t">' + esc(txt) + '</span><span class="fx-e' + (lig ? " on" : "") + '">' + (lig ? "ligado" : "desligado") + "</span></div>";
+  const funcoes = '<div class="bloco"><div class="bloco-t">⚙️ Funções deste servidor</div>' +
+    linha(func.bandeira !== false, "Traduzir ao reagir com bandeira") +
+    linha(!!func.niveis, "Níveis e XP") +
+    linha(!!func.boas_vindas, "Boas-vindas a quem entra") +
+    '<div class="dim" style="margin-top:8px">Ligar e desligar pelo app chega na próxima atualização.</div></div>';
+  $("msgs").innerHTML = '<div class="stats-srv">' + tiles + graficoBarras(st.dias7) + cotas + funcoes + "</div>";
+}
+
+function graficoBarras(dias7) {
+  if (!dias7 || !dias7.length) return "";
+  const topo = Math.max(1, ...dias7.map((d) => Number(d.t) || 0));
+  const nomes = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const cols = dias7.map((d) => {
+    const dia = new Date(String(d.d) + "T00:00:00Z").getUTCDay();
+    const v = Number(d.t) || 0;
+    const alt = Math.max(4, Math.round((v / topo) * 100));
+    return '<div class="bcol" title="' + milhar(v) + ' traduções"><span class="bval">' + (v ? emK(v) : "") + "</span>" +
+      '<div class="bhaste" style="height:' + alt + '%"></div><small>' + nomes[dia] + "</small></div>";
+  }).join("");
+  return '<div class="bloco"><div class="bloco-t">🌐 Traduções por dia · última semana</div><div class="bbarras">' + cols + "</div></div>";
 }
 
 async function carregarAnteriores() {
