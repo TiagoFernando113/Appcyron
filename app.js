@@ -724,13 +724,15 @@ function desenharStatsServidor(st) {
     tileStat("💾", "Veio do cache", pctCache + "%", "de graça", "#23a55a") +
     '</div><div class="dim" style="margin-top:10px">Só a chave Azure do dono tem cota mensal. Bandeira, botão, motor grátis e cache não entram nessa conta. O limite depende do plano Azure.</div></div>';
   const func = st.funcoes || {};
-  const linha = (lig, txt) => '<div class="fx"><span class="fx-i">' + (lig ? "🟢" : "⚪") + "</span>" +
-    '<span class="fx-t">' + esc(txt) + '</span><span class="fx-e' + (lig ? " on" : "") + '">' + (lig ? "ligado" : "desligado") + "</span></div>";
+  const linha = (fn, lig) => '<div class="fx"><span class="fx-i">' + ICONE_FUNCAO[fn] + "</span>" +
+    '<span class="fx-t">' + esc(NOME_FUNCAO[fn]) + '</span>' +
+    '<button class="sw' + (lig ? " on" : "") + '" data-fn="' + fn + '" role="switch" aria-checked="' + (lig ? "true" : "false") +
+    '" aria-label="' + esc(NOME_FUNCAO[fn]) + '"><span class="dot"></span></button></div>';
   const funcoes = '<div class="bloco"><div class="bloco-t">⚙️ Funções deste servidor</div>' +
-    linha(func.bandeira !== false, "Traduzir ao reagir com bandeira") +
-    linha(!!func.niveis, "Níveis e XP") +
-    linha(!!func.boas_vindas, "Boas-vindas a quem entra") +
-    '<div class="dim" style="margin-top:8px">Ligar e desligar pelo app chega na próxima atualização.</div></div>';
+    linha("bandeira", func.bandeira !== false) +
+    linha("niveis", !!func.niveis) +
+    linha("boas_vindas", !!func.boas_vindas) +
+    '<div class="dim" style="margin-top:8px">Toque para ligar ou desligar. As boas-vindas se ligam escolhendo o canal no Discord.</div></div>';
   $("msgs").innerHTML = '<div class="stats-srv">' + tiles + graficoBarras(st.dias7) + cotas + funcoes + "</div>";
 }
 
@@ -746,6 +748,70 @@ function graficoBarras(dias7) {
       '<div class="bhaste" style="height:' + alt + '%"></div><small>' + nomes[dia] + "</small></div>";
   }).join("");
   return '<div class="bloco"><div class="bloco-t">🌐 Traduções por dia · última semana</div><div class="bbarras">' + cols + "</div></div>";
+}
+
+/* ---- ligar/desligar funções (Fase 2) ---- */
+const NOME_FUNCAO = { bandeira: "Traduzir ao reagir com bandeira", niveis: "Níveis e XP", boas_vindas: "Boas-vindas a quem entra" };
+const ICONE_FUNCAO = { bandeira: "🚩", niveis: "⬆️", boas_vindas: "👋" };
+
+function estaLigada(func, fn) {
+  if (fn === "bandeira") return (func || {}).bandeira !== false;
+  return !!(func || {})[fn];
+}
+
+/* O toque num interruptor: confirma e chama o bot. Boas-vindas só desliga pelo
+   app (ligar precisa escolher o canal no Discord) -- aí nem pergunto, só aviso. */
+async function tocarFuncao(fn) {
+  if (!E.stats || E.c !== "__stats__" || !NOME_FUNCAO[fn]) return;
+  const ligada = estaLigada(E.stats.funcoes, fn);
+  const alvo = !ligada;
+  if (fn === "boas_vindas" && alvo) {
+    toast("Para ligar as boas-vindas, escolha o canal no Discord (/boas-vindas).");
+    return;
+  }
+  const ok = await confirmar((alvo ? "Ligar" : "Desligar") + " “" + NOME_FUNCAO[fn] + "” neste servidor?");
+  if (!ok) return;
+  try {
+    const r = await api("/visao/funcao", { method: "POST", body: JSON.stringify({ g: E.g, funcao: fn, ligado: alvo }) });
+    if (E.c !== "__stats__") return;
+    if (r && r.funcoes) E.stats.funcoes = r.funcoes;
+    desenharStatsServidor(E.stats);
+    toast((alvo ? "Ligado: " : "Desligado: ") + NOME_FUNCAO[fn], "ok");
+  } catch (e) {
+    if (e.message !== "login" && e.message !== "dono") toast(e.message, "erro");
+  }
+}
+
+/* Uma pergunta Sim/Cancelar no meio da tela. Devolve uma Promise que resolve
+   true (confirmou) ou false. Fecha com Esc ou tocando fora. */
+function confirmar(texto) {
+  const cx = $("confirma"), sim = $("confirma-sim"), nao = $("confirma-nao");
+  $("confirma-txt").textContent = texto;
+  cx.hidden = false;
+  return new Promise((resolve) => {
+    const fechar = (v) => {
+      cx.hidden = true;
+      sim.onclick = nao.onclick = cx.onclick = null;
+      document.removeEventListener("keydown", aoTeclar);
+      resolve(v);
+    };
+    const aoTeclar = (ev) => { if (ev.key === "Escape") fechar(false); };
+    sim.onclick = () => fechar(true);
+    nao.onclick = () => fechar(false);
+    cx.onclick = (ev) => { if (ev.target === cx) fechar(false); };
+    document.addEventListener("keydown", aoTeclar);
+    sim.focus();
+  });
+}
+
+let toastTimer = null;
+function toast(msg, tipo) {
+  const t = $("toast");
+  t.className = "toast" + (tipo ? " " + tipo : "");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3400);
 }
 
 async function carregarAnteriores() {
@@ -919,7 +985,10 @@ $("texto").addEventListener("keydown", (ev) => {
 });
 $("lista-s").addEventListener("click", (ev) => { const el = ev.target.closest("[data-g]"); if (el) abrirServidor(el.dataset.g); });
 $("lista-c").addEventListener("click", (ev) => { const el = ev.target.closest("[data-c]"); if (el) abrirCanal(el.dataset.c); });
-$("msgs").addEventListener("click", (ev) => { const b = ev.target.closest("[data-ler]"); if (b) lerCalendario(b.dataset.ler); });
+$("msgs").addEventListener("click", (ev) => {
+  const sw = ev.target.closest("[data-fn]"); if (sw) return tocarFuncao(sw.dataset.fn);
+  const b = ev.target.closest("[data-ler]"); if (b) lerCalendario(b.dataset.ler);
+});
 document.querySelectorAll(".voltar").forEach((b) => b.addEventListener("click", () => {
   pararPoll(); E.c = ""; avisarCanalAoVivo();
   mostrarColuna(b.dataset.ir === "s" ? "s" : "c");
