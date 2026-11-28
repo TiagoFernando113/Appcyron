@@ -695,11 +695,27 @@ async function abrirStatsDoServidor() {
   $("msgs").innerHTML = '<div class="vazio">Carregando os números…</div>';
   mostrarColuna("m");
   try {
-    const st = await api("/visao/servidor?g=" + encodeURIComponent(E.g));
+    const [st, dg] = await Promise.all([
+      api("/visao/servidor?g=" + encodeURIComponent(E.g)),
+      api("/visao/diagnostico?g=" + encodeURIComponent(E.g)).catch(() => null),
+    ]);
     if (E.c !== "__stats__") return;
+    E.stats = st; E.diag = dg;
     desenharStatsServidor(st);
     $("rolo-m").scrollTop = 0;
   } catch (e) { erroNa("msgs", e); }
+}
+
+/* Depois de uma ação (ligar função, consertar): rebusca os números e o
+   diagnóstico e redesenha, para a tela refletir o que mudou. */
+async function recarregarPainel() {
+  const [st, dg] = await Promise.all([
+    api("/visao/servidor?g=" + encodeURIComponent(E.g)).catch(() => E.stats),
+    api("/visao/diagnostico?g=" + encodeURIComponent(E.g)).catch(() => E.diag),
+  ]);
+  if (E.c !== "__stats__") return;
+  E.stats = st || E.stats; E.diag = dg || E.diag;
+  desenharStatsServidor(E.stats);
 }
 
 function tileStat(ic, t, v, sub, cor) {
@@ -733,7 +749,52 @@ function desenharStatsServidor(st) {
     linha("niveis", !!func.niveis) +
     linha("boas_vindas", !!func.boas_vindas) +
     '<div class="dim" style="margin-top:8px">Toque para ligar ou desligar. As boas-vindas se ligam escolhendo o canal no Discord.</div></div>';
-  $("msgs").innerHTML = '<div class="stats-srv">' + tiles + graficoBarras(st.dias7) + cotas + funcoes + "</div>";
+  $("msgs").innerHTML = '<div class="stats-srv">' + desenharDiagnostico(E.diag) + tiles + graficoBarras(st.dias7) + cotas + funcoes + "</div>";
+}
+
+/* O diagnóstico da CYRON: cada achado vira um cartão; o que tem ação ganha um
+   botão (confirma → chama o bot → recarrega). "Está tudo em ordem" não aparece
+   como cartão -- só some a seção quando não há nada a mostrar. */
+const ACOES_DIAG = {
+  refazer_webhooks: { botao: "Refazer agora", pergunta: "Refazer os webhooks das salas que estão sem?", caminho: "/visao/consertar", corpo: { o: "webhooks" }, feito: "Webhooks refeitos." },
+  ligar_niveis: { botao: "Ligar", pergunta: "Ligar os níveis e XP neste servidor?", caminho: "/visao/funcao", corpo: { funcao: "niveis", ligado: true }, feito: "Níveis ligados." },
+  ligar_bandeira: { botao: "Ligar", pergunta: "Ligar a tradução por bandeira neste servidor?", caminho: "/visao/funcao", corpo: { funcao: "bandeira", ligado: true }, feito: "Bandeira ligada." },
+};
+function desenharDiagnostico(dg) {
+  const achados = (dg && dg.achados) || [];
+  const mostrar = achados.filter((a) => a.nivel !== "ok");
+  const emoji = { aviso: "⚠️", info: "💡" };
+  if (!mostrar.length) {
+    return '<div class="bloco"><div class="bloco-t">🩺 Diagnóstico da CYRON</div>' +
+      '<div class="dg ok"><div class="dg-i">✅</div><div class="dg-c"><div class="dg-t">Está tudo em ordem</div>' +
+      '<div class="dg-x">Não achei nada para consertar neste servidor.</div></div></div></div>';
+  }
+  const linhas = mostrar.map((a) => {
+    const btn = a.acao && ACOES_DIAG[a.acao]
+      ? '<button class="dg-bt" data-acao="' + esc(a.acao) + '">' + esc(ACOES_DIAG[a.acao].botao) + "</button>"
+      : "";
+    return '<div class="dg ' + (emoji[a.nivel] ? a.nivel : "info") + '"><div class="dg-i">' + (emoji[a.nivel] || "💡") + "</div>" +
+      '<div class="dg-c"><div class="dg-t">' + esc(a.titulo) + '</div><div class="dg-x">' + esc(a.texto) + "</div>" + btn + "</div></div>";
+  }).join("");
+  return '<div class="bloco"><div class="bloco-t">🩺 Diagnóstico da CYRON</div>' + linhas + "</div>";
+}
+
+/* O toque num botão de ação do diagnóstico: confirma, chama o bot (whitelist
+   em ACOES_DIAG, nunca texto livre) e recarrega o painel. */
+async function tocarAcao(acao) {
+  if (E.c !== "__stats__") return;
+  const info = ACOES_DIAG[acao];
+  if (!info) return;
+  const ok = await confirmar(info.pergunta);
+  if (!ok) return;
+  try {
+    await api(info.caminho, { method: "POST", body: JSON.stringify(Object.assign({ g: E.g }, info.corpo)) });
+    if (E.c !== "__stats__") return;
+    await recarregarPainel();
+    toast(info.feito, "ok");
+  } catch (e) {
+    if (e.message !== "login" && e.message !== "dono") toast(e.message, "erro");
+  }
 }
 
 function graficoBarras(dias7) {
@@ -777,6 +838,7 @@ async function tocarFuncao(fn) {
     if (r && r.funcoes) E.stats.funcoes = r.funcoes;
     desenharStatsServidor(E.stats);
     toast((alvo ? "Ligado: " : "Desligado: ") + NOME_FUNCAO[fn], "ok");
+    recarregarPainel();
   } catch (e) {
     if (e.message !== "login" && e.message !== "dono") toast(e.message, "erro");
   }
@@ -987,6 +1049,7 @@ $("lista-s").addEventListener("click", (ev) => { const el = ev.target.closest("[
 $("lista-c").addEventListener("click", (ev) => { const el = ev.target.closest("[data-c]"); if (el) abrirCanal(el.dataset.c); });
 $("msgs").addEventListener("click", (ev) => {
   const sw = ev.target.closest("[data-fn]"); if (sw) return tocarFuncao(sw.dataset.fn);
+  const ac = ev.target.closest("[data-acao]"); if (ac) return tocarAcao(ac.dataset.acao);
   const b = ev.target.closest("[data-ler]"); if (b) lerCalendario(b.dataset.ler);
 });
 document.querySelectorAll(".voltar").forEach((b) => b.addEventListener("click", () => {
