@@ -763,9 +763,13 @@ const ACOES_DIAG = {
 function desenharDiagnostico(dg) {
   const achados = (dg && dg.achados) || [];
   const mostrar = achados.filter((a) => a.nivel !== "ok");
-  const emoji = { aviso: "⚠️", info: "💡" };
+  const emoji = { erro: "🔴", aviso: "⚠️", info: "💡" };
+  /* O semáforo: travada (algum erro), precisa de atenção (algum aviso) ou funcionando. */
+  const sinal = mostrar.some((a) => a.nivel === "erro") ? ["erro", "🔴", "Travada"]
+    : mostrar.some((a) => a.nivel === "aviso") ? ["aviso", "🟠", "Precisa de atenção"] : ["ok", "🟢", "Funcionando"];
+  const semaforo = '<div class="semaforo ' + sinal[0] + '">' + sinal[1] + " " + sinal[2] + "</div>";
   if (!mostrar.length) {
-    return '<div class="bloco"><div class="bloco-t">🩺 Diagnóstico da CYRON</div>' +
+    return '<div class="bloco"><div class="bloco-t">🩺 Diagnóstico da CYRON</div>' + semaforo +
       '<div class="dg ok"><div class="dg-i">✅</div><div class="dg-c"><div class="dg-t">Está tudo em ordem</div>' +
       '<div class="dg-x">Não achei nada para consertar neste servidor.</div></div></div></div>';
   }
@@ -776,7 +780,7 @@ function desenharDiagnostico(dg) {
     return '<div class="dg ' + (emoji[a.nivel] ? a.nivel : "info") + '"><div class="dg-i">' + (emoji[a.nivel] || "💡") + "</div>" +
       '<div class="dg-c"><div class="dg-t">' + esc(a.titulo) + '</div><div class="dg-x">' + esc(a.texto) + "</div>" + btn + "</div></div>";
   }).join("");
-  return '<div class="bloco"><div class="bloco-t">🩺 Diagnóstico da CYRON</div>' + linhas + "</div>";
+  return '<div class="bloco"><div class="bloco-t">🩺 Diagnóstico da CYRON</div>' + semaforo + linhas + "</div>";
 }
 
 /* O toque num botão de ação do diagnóstico: confirma, chama o bot (whitelist
