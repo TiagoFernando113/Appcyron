@@ -113,6 +113,8 @@ function fmt(texto, nomes) {
     .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
     .replace(/__([^_\n]+)__/g, "<u>$1</u>")
     .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<i>$2</i>")
+    /* _itálico_ do Discord; nome_com_traço continua como está. */
+    .replace(/(^|[^_\w])_([^_\n]+)_(?!\w)/g, "$1<i>$2</i>")
     .replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
 
   let s = esc(String(texto == null ? "" : texto).replace(MARCA_DO_COFRE, ""));
