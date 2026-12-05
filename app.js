@@ -1216,3 +1216,25 @@ $("bt-perfil").addEventListener("click", () => abrirPerfil(E.canal && E.canal.us
 $("perfil-x").addEventListener("click", fecharPerfil);
 $("perfil").addEventListener("click", (ev) => { if (ev.target.id === "perfil") fecharPerfil(); });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("perfil").hidden) fecharPerfil(); });
+
+/* ---------------- a tela presa na área visível ----------------
+   No celular, o teclado abria por cima e o navegador rolava a página para
+   mostrar a caixa de escrever: a barra de cima (nome, voltar, 👤) sumia, e a
+   caixa subia e descia junto. Agora o app mede a área que dá para ver e cabe
+   nela, e a página volta sempre para o topo: só as mensagens rolam. Quem
+   estava no fim da conversa continua no fim quando o teclado abre. */
+(function prenderNaTela() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const rolo = document.getElementById("rolo-m");
+  const ajustar = () => {
+    const noFim = rolo && rolo.scrollHeight - rolo.scrollTop - rolo.clientHeight < 40;
+    document.documentElement.style.setProperty("--altura", Math.round(vv.height) + "px");
+    if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0);
+    if (noFim && rolo) requestAnimationFrame(() => { rolo.scrollTop = rolo.scrollHeight; });
+  };
+  vv.addEventListener("resize", ajustar);
+  vv.addEventListener("scroll", ajustar);
+  window.addEventListener("orientationchange", ajustar);
+  ajustar();
+})();
