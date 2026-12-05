@@ -295,7 +295,7 @@ function aoVoltar() {
   /* Repõe a trava: o próximo voltar também é tratado aqui, nunca no Discord. */
   try { history.pushState({ cyron: "app" }, ""); } catch (e) {}
   if (!matchMedia("(max-width: 820px)").matches) return; // no PC as colunas ficam juntas
-  if ($("col-m").classList.contains("ativa") && E.modo === "painel") {
+  if ($("col-m").classList.contains("ativa") && (E.modo === "painel" || E.modo === "ia")) {
     mostrarColuna("s"); // o painel abre direto na coluna larga; volta para a lista
   } else if ($("col-m").classList.contains("ativa") && (E.c || E.canal)) {
     pararPoll(); E.c = ""; avisarCanalAoVivo(); mostrarColuna("c");
@@ -310,6 +310,8 @@ function desenharServidores() {
     '<div class="ic">📊</div><div class="nm"><b>Painel do dono</b><small>números da CYRON</small></div></div>' +
     '<div class="srv' + (E.g === "privado" ? " atual" : "") + '" data-g="privado">' +
     '<div class="ic">✉️</div><div class="nm"><b>Mensagens privadas</b><small>quem fala com a CYRON</small></div></div>' +
+    '<div class="srv' + (E.g === "ia" ? " atual" : "") + '" data-g="ia">' +
+    '<div class="ic">🧠</div><div class="nm"><b>IA do privado</b><small>números e memória da IA</small></div></div>' +
     '<div class="sep"></div>';
   $("lista-s").innerHTML = topo + (E.servidores.length ? E.servidores.map((s) =>
     '<div class="srv' + (s.id === E.g ? " atual" : "") + '" data-g="' + esc(s.id) + '"><div class="ic">' +
@@ -356,8 +358,9 @@ function erroNa(lugar, e) { if (e.message !== "login" && e.message !== "dono") $
 
 async function abrirServidor(g, semRolar) {
   /* A coluna de canais some só no painel (no PC); em servidor e privado ela volta. */
-  $("app").classList.toggle("so-painel", g === "painel");
+  $("app").classList.toggle("so-painel", g === "painel" || g === "ia");
   if (g === "painel") return abrirPainel();
+  if (g === "ia") return abrirIA();
   if (g === "privado") return abrirPrivado(semRolar);
   E.modo = "servidor";
   E.g = g; E.c = ""; E.canais = []; pararPoll(); avisarCanalAoVivo();
@@ -451,6 +454,167 @@ async function abrirPainel(recarregando) {
     desenharPainel();
     rolo.scrollTop = recarregando ? topo : 0;
   } catch (e) { erroNa("msgs", e); }
+}
+
+/* ---------------- 🧠 a IA do privado ----------------
+
+   O dono (05/12/2026): "uma aba no app da CYRON com os dados do privado... e
+   onde eu posso ter acesso aos dados guardados dela, tudo que preciso de
+   ferramentas para administrar". Os números de hoje e dos 14 dias (quanto
+   saiu da IA, das respostas prontas e da memória), liga/desliga e o teto por
+   pessoa, e a memória: buscar, corrigir, apagar e ensinar.
+
+   A memória guarda perguntas que ESTRANHOS fizeram no privado: tudo o que
+   vem dela passa por esc() e só vira texto. */
+async function abrirIA(recarregando) {
+  E.modo = "ia"; E.g = "ia"; E.c = ""; E.canal = null; pararPoll(); avisarCanalAoVivo();
+  $("app").classList.add("so-painel");
+  desenharServidores();
+  $("nome-s").textContent = "IA do privado";
+  $("nome-c").textContent = "🧠 IA do privado";
+  $("aovivo").hidden = true; $("escrever").hidden = true; $("bt-perfil").hidden = true;
+  if (!(recarregando && E.ia)) $("msgs").innerHTML = '<div class="vazio">Carregando…</div>';
+  mostrarColuna("m");
+  try {
+    const [ia, mem] = await Promise.all([api("/visao/ia"), api("/visao/ia/memoria?q=" + encodeURIComponent(E.iaBusca || ""))]);
+    E.ia = ia; E.iaMem = mem.itens || [];
+    desenharIA();
+  } catch (e) { erroNa("msgs", e); }
+}
+
+function desenharIA() {
+  if (E.modo !== "ia" || !E.ia) return;
+  const foco = document.activeElement && document.activeElement.id;
+  $("msgs").innerHTML = htmlIA(E.ia, E.iaMem || [], { busca: E.iaBusca || "", editando: E.iaEditando, ensinando: !!E.iaEnsinando });
+  if (foco === "ia-busca") { const b = $("ia-busca"); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }
+}
+
+async function buscarNaMemoria() {
+  try { E.iaMem = (await api("/visao/ia/memoria?q=" + encodeURIComponent(E.iaBusca || ""))).itens || []; desenharIA(); }
+  catch (e) { toast(e.message, "erro"); }
+}
+
+const idDaMemoria = (id) => (/^\d{1,15}$/.test(String(id)) ? String(id) : "");
+const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+
+/* Pura: a tela inteira, a partir do que o bot mandou. */
+function htmlIA(ia, itens, est) {
+  const h = ia.hoje || {}, m = ia.memoria || {}, p = ia.prontas || {};
+  const total = (h.ia || 0) + (h.prontas || 0) + (h.memoria || 0);
+  const tile = (ic, t, v, sub, cor) => '<div class="tile" style="--ac:' + cor + '"><div class="ti">' + ic + " " + esc(t) +
+    '</div><div class="tv">' + v + "</div>" + (sub ? '<div class="ts">' + sub + "</div>" : "") + "</div>";
+
+  const estado = '<div class="bloco ia-estado"><div class="bloco-t">⚙️ A IA do privado</div>' +
+    '<div class="ia-linha"><span class="ia-sel ' + (ia.ligada ? "on" : "off") + '">' + (ia.ligada ? "🟢 Ligada" : "⚪ Desligada") + "</span>" +
+    '<button class="ia-bt" data-ia="' + (ia.ligada ? "desligar" : "ligar") + '">' + (ia.ligada ? "Desligar" : "Ligar") + "</button></div>" +
+    (ia.temChave === false ? '<div class="ia-aviso">⚠️ Sem chave da IA: configure no /admin do Discord.</div>' : "") +
+    '<div class="ia-linha"><span>Perguntas por pessoa por dia</span><span class="ia-teto">' +
+    '<button class="ia-bt" data-ia="teto-menos" title="Menos">−</button><b>' + milhar(ia.porDia) + "</b>" +
+    '<button class="ia-bt" data-ia="teto-mais" title="Mais">+</button></span></div>' +
+    '<div class="dim">As prontas e as da memória não contam no teto.</div></div>';
+
+  const tiles = '<div class="tiles">' +
+    tile("🤔", "IA pensou hoje", milhar(h.ia), milhar(h.perguntas) + " perguntas chegaram", "#5865f2") +
+    tile("😉", "Respostas prontas", milhar(h.prontas), "0 token", "#23a55a") +
+    tile("🤓", "Da memória", milhar(h.memoria), "0 token", "#f0b232") +
+    tile("💸", "Sem gastar a IA", pct((h.prontas || 0) + (h.memoria || 0), total) + "%", "das respostas de hoje", "#eb459e") +
+    tile("🔢", "Tokens hoje", milhar(h.tokens), h.cache ? milhar(h.cache) + "% vieram do cache" : "", "#00a8fc") +
+    tile("😮‍💨", "Sem fôlego", milhar(h.semFolego), h.falhas ? milhar(h.falhas) + " falhas" : "a IA deu conta", h.semFolego ? "#f23f43" : "#949ba4") +
+    "</div>";
+
+  const dias = ia.dias || [];
+  const maior = Math.max(1, ...dias.map((d) => (d.ia || 0) + (d.prontas || 0) + (d.memoria || 0)));
+  const barras = '<div class="bloco"><div class="bloco-t">📅 14 dias</div><div class="ia-barras">' + dias.map((d) => {
+    const alto = (n) => Math.round((100 * (n || 0)) / maior);
+    return '<div class="ia-dia" title="' + esc(diaCurto(d.dia)) + " · IA " + (d.ia || 0) + " · prontas " + (d.prontas || 0) + " · memória " + (d.memoria || 0) + '">' +
+      '<div class="ia-col"><i class="b-mem" style="height:' + alto(d.memoria) + '%"></i><i class="b-pronta" style="height:' + alto(d.prontas) + '%"></i>' +
+      '<i class="b-ia" style="height:' + alto(d.ia) + '%"></i></div><small>' + esc(String(d.dia || "").slice(8, 10)) + "</small></div>";
+  }).join("") + '</div><div class="ia-leg"><span><i class="b-ia"></i> IA</span><span><i class="b-pronta"></i> prontas</span><span><i class="b-mem"></i> memória</span></div></div>';
+
+  const prontas = '<div class="bloco"><div class="bloco-t">😉 Respostas prontas (não gastam nada)</div><div class="ia-prontas">' +
+    "<span><b>" + milhar(p.linguas) + "</b> línguas de oi, obrigado e tchau</span>" +
+    "<span><b>" + milhar(p.perguntas) + "</b> perguntas comuns (pt, en, es)</span>" +
+    "<span><b>" + milhar(p.funcoes) + "</b> funções do catálogo</span>" +
+    "<span><b>" + milhar(p.eventos) + "</b> eventos do jogo</span></div></div>";
+
+  const cartao = (it) => {
+    const id = idDaMemoria(it.id);
+    if (!id) return "";
+    const editando = String(est.editando || "") === id;
+    const etiquetas = [it.doDono ? '<span class="ia-tag dono">🧑 sua</span>' : "", it.ruim ? '<span class="ia-tag ruim">⛔ fora de uso</span>' : "",
+      it.antiga ? '<span class="ia-tag antiga">versão antiga</span>' : ""].join("");
+    return '<div class="ia-mem' + (it.ruim ? " ruim" : "") + '"><div class="ia-p">' + esc(it.pergunta) + etiquetas + "</div>" +
+      (editando
+        ? '<textarea class="ia-ed" id="ia-ed-' + id + '" rows="5" maxlength="1800">' + esc(it.resposta) + "</textarea>" +
+          '<div class="ia-acoes"><button class="ia-bt pri" data-ia="salvar-edicao" data-mem="' + id + '">Salvar</button>' +
+          '<button class="ia-bt" data-ia="cancelar">Cancelar</button></div>'
+        : '<div class="ia-r">' + esc(it.resposta) + "</div>" +
+          '<div class="ia-meta">usada ' + milhar(it.usos) + "× · 👍 " + milhar(it.boas) + "</div>" +
+          '<div class="ia-acoes"><button class="ia-bt" data-ia="editar" data-mem="' + id + '">✏️ Corrigir</button>' +
+          (it.ruim ? '<button class="ia-bt" data-ia="liberar" data-mem="' + id + '">↩️ Voltar a usar</button>'
+            : '<button class="ia-bt" data-ia="ruim" data-mem="' + id + '">👎 Tirar de uso</button>') +
+          '<button class="ia-bt perigo" data-ia="apagar" data-mem="' + id + '">🗑️ Apagar</button></div>') + "</div>";
+  };
+  const ensinar = est.ensinando
+    ? '<div class="ia-mem novo"><div class="ia-p">➕ Ensinar uma resposta</div>' +
+      '<input class="ia-in" id="ia-nova-p" maxlength="200" placeholder="A pergunta (ex.: como crio um evento?)">' +
+      '<textarea class="ia-ed" id="ia-nova-r" rows="5" maxlength="1800" placeholder="A resposta que a CYRON vai dar"></textarea>' +
+      '<div class="ia-acoes"><button class="ia-bt pri" data-ia="salvar-ensino">Ensinar</button><button class="ia-bt" data-ia="cancelar">Cancelar</button></div></div>'
+    : "";
+  const memoria = '<div class="bloco"><div class="bloco-t">🤓 Memória da IA</div>' +
+    '<div class="ia-prontas"><span><b>' + milhar(m.total) + "</b> respostas guardadas</span><span><b>" + milhar(m.usos) +
+    "</b> vezes usadas</span><span><b>" + milhar(m.doDono) + "</b> ensinadas por você</span></div>" +
+    '<div class="ia-acoes"><button class="ia-bt pri" data-ia="ensinar">➕ Ensinar uma resposta</button>' +
+    (m.ruins ? '<button class="ia-bt" data-ia="limpar-ruins">🧹 Apagar as fora de uso (' + milhar(m.ruins) + ")</button>" : "") +
+    (m.antigas ? '<button class="ia-bt" data-ia="limpar-antigas">🧹 Apagar as de versão antiga (' + milhar(m.antigas) + ")</button>" : "") + "</div>" +
+    ensinar +
+    '<input class="ia-in busca" id="ia-busca" maxlength="60" placeholder="🔎 Buscar pergunta…" value="' + esc(est.busca) + '">' +
+    (itens.length ? itens.map(cartao).join("") : '<div class="vazio">' + (est.busca ? "Nada com essa busca." : "A memória ainda está vazia: ela enche conforme a IA responde.") + "</div>") +
+    '<div class="dim">Sem nome nem ID de quem perguntou. Uma resposta some 90 dias depois do último uso; as que você ensina ou corrige valem mesmo quando o bot muda.</div></div>';
+
+  return '<div class="painel ia">' + estado + tiles + barras + prontas + memoria + "</div>";
+}
+
+/* Os botões da tela da IA. */
+async function tocarIA(acao, mem) {
+  const id = idDaMemoria(mem);
+  const mexer = async (corpo, feito) => {
+    try { await api("/visao/ia/memoria", { method: "POST", body: JSON.stringify(corpo) }); toast(feito); E.iaEditando = null; E.iaEnsinando = false; await abrirIA(true); }
+    catch (e) { toast(e.message, "erro"); }
+  };
+  const ajustar = async (corpo, feito) => {
+    try { E.ia = await api("/visao/ia/ajustes", { method: "POST", body: JSON.stringify(corpo) }); toast(feito); desenharIA(); }
+    catch (e) { toast(e.message, "erro"); }
+  };
+  if (acao === "ligar" || acao === "desligar") {
+    const ligar = acao === "ligar";
+    if (!ligar && !(await confirmar("Desligar a IA do privado? As respostas prontas e a memória continuam funcionando."))) return;
+    return ajustar({ ligada: ligar }, ligar ? "IA ligada." : "IA desligada.");
+  }
+  if (acao === "teto-menos" || acao === "teto-mais") {
+    const n = Math.max(1, Math.min(200, (Number(E.ia && E.ia.porDia) || 10) + (acao === "teto-mais" ? 1 : -1)));
+    return ajustar({ por_dia: n }, n + " perguntas por pessoa por dia.");
+  }
+  if (acao === "editar" && id) { E.iaEditando = id; E.iaEnsinando = false; return desenharIA(); }
+  if (acao === "cancelar") { E.iaEditando = null; E.iaEnsinando = false; return desenharIA(); }
+  if (acao === "ensinar") { E.iaEnsinando = true; E.iaEditando = null; desenharIA(); const c = $("ia-nova-p"); if (c) c.focus(); return; }
+  if (acao === "salvar-edicao" && id) {
+    const t = $("ia-ed-" + id); return mexer({ acao: "editar", id: Number(id), resposta: t ? t.value : "" }, "Resposta corrigida.");
+  }
+  if (acao === "salvar-ensino") {
+    const pg = $("ia-nova-p"), rs = $("ia-nova-r");
+    return mexer({ acao: "ensinar", pergunta: pg ? pg.value : "", resposta: rs ? rs.value : "" }, "A CYRON aprendeu essa.");
+  }
+  if (acao === "ruim" && id) return mexer({ acao: "ruim", id: Number(id) }, "Fora de uso: a próxima vez vai para a IA.");
+  if (acao === "liberar" && id) return mexer({ acao: "liberar", id: Number(id) }, "De volta em uso.");
+  if (acao === "apagar" && id) {
+    if (!(await confirmar("Apagar esta resposta da memória?"))) return;
+    return mexer({ acao: "apagar", id: Number(id) }, "Apagada.");
+  }
+  if (acao === "limpar-ruins" || acao === "limpar-antigas") {
+    if (!(await confirmar(acao === "limpar-ruins" ? "Apagar todas as respostas fora de uso?" : "Apagar as respostas de versões antigas do bot?"))) return;
+    return mexer({ acao }, "Memória limpa.");
+  }
 }
 
 /* Gráfico de área em SVG, com preenchimento em degradê. Mexível: veja
@@ -1089,7 +1253,7 @@ function mostrarPrevia() {
 
 $("bt-entrar").onclick = entrar;
 $("bt-sair").onclick = sair;
-$("bt-recarregar").onclick = () => E.modo === "painel" ? abrirPainel(true) : (E.c && abrirCanal(E.c));
+$("bt-recarregar").onclick = () => E.modo === "painel" ? abrirPainel(true) : E.modo === "ia" ? abrirIA(true) : (E.c && abrirCanal(E.c));
 $("bt-enviar").onclick = enviar;
 $("texto").addEventListener("input", () => { ajustarCaixa(); mostrarPrevia(); });
 $("bt-emo").onclick = abrirEmojis;
@@ -1101,10 +1265,17 @@ $("texto").addEventListener("keydown", (ev) => {
 $("lista-s").addEventListener("click", (ev) => { const el = ev.target.closest("[data-g]"); if (el) abrirServidor(el.dataset.g); });
 $("lista-c").addEventListener("click", (ev) => { const el = ev.target.closest("[data-c]"); if (el) abrirCanal(el.dataset.c); });
 $("msgs").addEventListener("click", (ev) => {
+  const ia = ev.target.closest("[data-ia]"); if (ia) return tocarIA(ia.dataset.ia, ia.dataset.mem);
   const pu = ev.target.closest("[data-u]"); if (pu) return abrirPerfil(pu.dataset.u);
   const sw = ev.target.closest("[data-fn]"); if (sw) return tocarFuncao(sw.dataset.fn);
   const ac = ev.target.closest("[data-acao]"); if (ac) return tocarAcao(ac.dataset.acao);
   const b = ev.target.closest("[data-ler]"); if (b) lerCalendario(b.dataset.ler);
+});
+/* A busca na memória da IA: espera a pessoa parar de digitar. */
+$("msgs").addEventListener("input", (ev) => {
+  if (ev.target.id !== "ia-busca") return;
+  clearTimeout(E.iaBuscaTimer);
+  E.iaBuscaTimer = setTimeout(() => { E.iaBusca = ev.target.value.slice(0, 60); buscarNaMemoria(); }, 450);
 });
 document.querySelectorAll(".voltar").forEach((b) => b.addEventListener("click", () => {
   pararPoll(); E.c = ""; avisarCanalAoVivo();
