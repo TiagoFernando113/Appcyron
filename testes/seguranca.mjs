@@ -340,6 +340,41 @@ verdade("os botões e a origem aparecem", novos.temBotao && novos.temOrigem, nov
 verdade("cartão mudado depois de um toque mostra (editada)", novos.editada, novos.html.slice(0, 300));
 verdade("id estranho não vira atalho de perfil", !/data-u="9/.test(novos.html), novos.html.slice(0, 300));
 
+/* ---------- a aba 🧠 IA do privado (05/12/2026) ----------
+   A memória guarda perguntas que estranhos fizeram no privado: nada delas
+   pode virar tag, atributo ou botão de outra coisa. */
+const iaTela = await pagina.evaluate((MAU) => {
+  const html = htmlIA({ ligada: true, temChave: false, porDia: 10, hoje: { ia: 3, prontas: 5, memoria: 2, tokens: 9000, cache: 60, perguntas: 10 },
+    dias: [{ dia: MAU, ia: 1, prontas: 2, memoria: 3 }, { dia: "2026-12-05", ia: 0, prontas: 0, memoria: 0 }],
+    memoria: { total: 2, usos: 4, ruins: 1, doDono: 1, antigas: 1 }, prontas: { linguas: 15, perguntas: 11, funcoes: 49, eventos: 13 } },
+  [{ id: 7, pergunta: MAU, resposta: MAU + " [x](javascript:window.furo=1)", usos: 3, boas: 1, ruim: false, doDono: true },
+    { id: '8" onclick="window.furo=1', pergunta: MAU, resposta: MAU },
+    { id: 9, pergunta: "como crio um evento?", resposta: "No /cyron.", usos: 1, ruim: true, antiga: true }],
+  { busca: MAU, editando: "7", ensinando: true });
+  const molde = document.createElement("template");
+  molde.innerHTML = html;
+  const ruins = [];
+  const PROIBIDAS = /^(SCRIPT|IFRAME|OBJECT|EMBED|FORM|BASE|META|LINK|STYLE|SVG|MATH|IMG|A|FRAME|FRAMESET)$/i;
+  for (const el of molde.content.querySelectorAll("*")) {
+    if (PROIBIDAS.test(el.tagName)) ruins.push("tag " + el.tagName);
+    for (const a of el.attributes) {
+      const n = a.name.toLowerCase(), v = a.value;
+      if (n.startsWith("on")) ruins.push(n);
+      else if (n === "data-mem") { if (!/^\d+$/.test(v)) ruins.push("data-mem=" + v); }
+      else if (n === "data-ia") { if (!/^[a-z-]+$/.test(v)) ruins.push("data-ia=" + v); }
+      else if (n === "style") { if (!/^(--ac:#[0-9a-f]{6}|height:\d+%)$/i.test(v)) ruins.push("style=" + v); }
+      else if (!["class", "id", "title", "rows", "maxlength", "placeholder", "value"].includes(n)) ruins.push("atributo " + n);
+    }
+  }
+  return { ruins, furo: !!window.furo, html, comTexto: molde.content.textContent.includes("<script>window.furo=1</script>"),
+    botoes: [...molde.content.querySelectorAll("[data-mem]")].map((b) => b.getAttribute("data-mem")) };
+}, MAU);
+verdade("a aba da IA não vira código com a pergunta de um estranho", !iaTela.ruins.length && !iaTela.furo, JSON.stringify(iaTela.ruins.slice(0, 4)));
+verdade("id estranho não vira botão da memória", iaTela.botoes.every((b) => b === "7" || b === "9"), JSON.stringify(iaTela.botoes));
+verdade("a pergunta do estranho aparece, como texto", iaTela.comTexto);
+verdade("a aba mostra o aviso de sem chave, a resposta em edição e o ensinar",
+  /Sem chave da IA/.test(iaTela.html) && /id="ia-ed-7"/.test(iaTela.html) && /id="ia-nova-p"/.test(iaTela.html));
+
 verdade("a página não estourou nenhuma vez", !estouros.length, estouros.slice(0, 2).join(" | "));
 
 await navegador.close();
