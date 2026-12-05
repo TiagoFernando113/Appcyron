@@ -164,6 +164,40 @@
   .mbt { border: 0; border-radius: 9px; padding: 9px 16px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
   .mbt-sec { background: var(--linha); color: var(--texto); }
   .mbt-pri { background: var(--azul); color: #fff; }
+  /* Botões e cartões novos do Discord (só para ver). */
+  .bts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .bt-ch { display: inline-flex; align-items: center; gap: 4px; background: #4e5058; color: #fff; border-radius: 6px;
+    padding: 5px 10px; font-size: 13px; font-weight: 600; text-decoration: none; }
+  .bt-ch.pri { background: var(--azul); } .bt-ch.ok { background: #248046; } .bt-ch.perigo { background: #da373c; }
+  .bt-ch.link { background: #4e5058; } .bt-ch.off { opacity: .5; }
+  .bt-ch.lista { background: #1e1f22; border: 1px solid var(--linha); color: var(--fraco); font-weight: 500; }
+  .bt-ch .emo { width: 18px; height: 18px; vertical-align: middle; }
+  .card.v2 { display: block; } .secao { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; margin-top: 4px; }
+  .secao .mini { flex: 0 0 auto; width: 64px; height: 64px; object-fit: contain; border-radius: 6px; }
+  .galeria img { display: block; max-width: 100%; max-height: 300px; border-radius: 6px; margin-top: 6px; }
+  hr.sep { border: 0; border-top: 1px solid var(--linha); margin: 8px 0; }
+  [data-u] { cursor: pointer; } .lin1 b[data-u]:hover { text-decoration: underline; }
+  /* O perfil. */
+  .perfil-cx { max-width: 420px; padding: 0; overflow: hidden auto; max-height: 88vh; position: relative; }
+  .perfil-x { position: absolute; top: 8px; right: 8px; z-index: 2; background: rgba(0,0,0,.45); color: #fff; border: 0;
+    border-radius: 50%; width: 30px; height: 30px; cursor: pointer; font-size: 14px; }
+  .pf-banner { height: 92px; background: var(--azul); overflow: hidden; }
+  .pf-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pf-cab { padding: 0 16px; margin-top: -40px; }
+  .pf-av { width: 80px; height: 80px; border-radius: 50%; border: 5px solid var(--painel); background: var(--painel); display: block; object-fit: cover; }
+  .pf-sec { padding: 8px 16px 4px; }
+  .pf-sec h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--fraco); margin: 10px 0 6px; }
+  .pf-nome { font-size: 20px; font-weight: 800; color: var(--forte); }
+  .pf-sub { font-size: 13px; color: var(--fraco); margin-top: 2px; }
+  .pf-srv { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--linha); }
+  .pf-srv img, .pf-srv .ic { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 11px; background: var(--azul); display: grid;
+    place-items: center; color: #fff; font-weight: 700; object-fit: cover; }
+  .pf-srv-t { min-width: 0; } .pf-srv-t b { color: var(--forte); font-size: 14px; }
+  .pf-srv-t small { display: block; color: var(--fraco); font-size: 12px; }
+  .pf-tag { font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: var(--linha); color: var(--forte); margin-left: 6px; }
+  .pf-grade { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding-bottom: 16px; }
+  .pf-num { background: var(--chat); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--fraco); }
+  .pf-num b { display: block; font-size: 18px; color: var(--forte); }
   /* Aviso curto (toast). */
   .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60; max-width: 90%;
     background: #1e1f22; color: var(--forte); border: 1px solid var(--linha); border-radius: 10px;
@@ -305,6 +339,7 @@
   <section class="col" id="col-m">
     <div class="topo"><button class="voltar" data-ir="c">←</button><span class="titulo" id="nome-c"></span>
       <span class="aovivo" id="aovivo" hidden title="As mensagens chegam na hora">● ao vivo</span>
+      <button class="icobt" id="bt-perfil" title="Ver perfil" aria-label="Ver perfil" hidden>👤</button>
       <button class="icobt" id="bt-recarregar" title="Recarregar">⟳</button></div>
     <div class="rolo" id="rolo-m"><div class="msgs" id="msgs"><div class="vazio">Escolha um canal.</div></div></div>
     <div class="escrever" id="escrever" hidden>
@@ -337,7 +372,15 @@
 </div>
 <div id="toast" class="toast" hidden></div>
 
+<!-- O perfil de uma pessoa: servidores em comum com a CYRON e o que ela tem na CYRON. -->
+<div id="perfil" class="modal" hidden>
+  <div class="modal-cx perfil-cx">
+    <button class="perfil-x" id="perfil-x" aria-label="Fechar">✕</button>
+    <div id="perfil-corpo"></div>
+  </div>
+</div>
+
 <!-- Mudou o app.js? Suba este numero: e ele que faz o navegador buscar o novo. -->
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

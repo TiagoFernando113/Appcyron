@@ -75,6 +75,8 @@ const examinar = () => {
         if (nome.startsWith("on")) ruins.push(`<${el.tagName} ${a.name}>`);
         else if (nome === "href" || nome === "src") { if (!/^https?:\/\//i.test(valor)) ruins.push(`${nome}=${valor.slice(0, 40)}`); }
         else if (nome === "style") { if (!/^border-left-color:#[0-9a-f]{3,8}$/i.test(valor)) ruins.push(`style=${valor.slice(0, 40)}`); }
+        /* A @ de alguém abre o perfil: data-u, e só com número (o id). */
+        else if (nome === "data-u") { if (!/^\d+$/.test(valor)) ruins.push(`data-u=${valor.slice(0, 40)}`); }
         else if (!["class", "target", "rel", "alt", "title", "loading", "data-id", "controls", "preload"].includes(nome)) ruins.push(`atributo ${a.name}`);
       }
     }
@@ -268,7 +270,7 @@ igual("endereço solto vira link inteiro", normal.link, "veja " + A("https://a.c
 igual("link com nome", normal.nomeado, A("https://a.com", "<b>site</b>"));
 igual("endereço entre < >", normal.angulo, A("https://a.com/x", "https://a.com/x"));
 igual("menções com o nome de verdade", normal.mencao,
-  '<span class="men">@Ana &lt;3</span> <span class="men">@R5</span> <span class="men">#geral</span> <span class="men">@everyone</span>');
+  '<span class="men" data-u="123">@Ana &lt;3</span> <span class="men">@R5</span> <span class="men">#geral</span> <span class="men">@everyone</span>');
 igual("emoji do servidor", normal.emoji, '<img class="emo" alt=":ok:" title=":ok:" src="https://cdn.discordapp.com/emojis/123456789012345678.png?size=48">');
 igual("texto pequeno e citação", normal.linhas, "<small>pequeno</small>\n<q>citado</q>");
 igual("marca do cofre escrita por alguém some", normal.marcaSolta, "a0b");
@@ -308,6 +310,35 @@ verdade("id que não é id do Discord: sem botão", await pagina.evaluate(() =>
   !/data-ler/.test(htmlMensagem(mensagemDe("", { id: '1" onclick="x', anexos: [{ url: "https://cdn.discordapp.com/a.jpg", nome: "a", tipo: "image/png" }] }), null))));
 verdade("a leitura aparece no cartão, com o negrito", /<b>Agora<\/b>/.test(cal.depois), cal.depois);
 verdade("e o que veio do print não vira código", cal.limpo, cal.depois);
+
+/* ---------- botões, cartões novos, origem e o perfil (05/12/2026) ---------- */
+const MAU = '"><img src=x onerror=window.furo=1><script>window.furo=1</script>';
+const novos = await pagina.evaluate((MAU) => {
+  const botao = { rotulo: MAU, estilo: 5, url: "javascript:window.furo=1", emoji: { url: "javascript:1", texto: MAU } };
+  const msg = window.mensagemDe("", {
+    autor: { id: '9" onclick="window.furo=1', nome: MAU, avatar: "javascript:1", bot: true, webhook: false },
+    interacao: { quem: MAU, comando: MAU, tipo: "comando" }, editada: 5,
+    componentes: [
+      { tipo: "botoes", itens: [botao, { lista: true, rotulo: MAU }, { rotulo: MAU, estilo: 1, emoji: { url: "https://cdn.discordapp.com/emojis/1.png" } }] },
+      { tipo: "cartao", cor: "red;background:url(javascript:1)", blocos: [
+        { tipo: "secao", texto: MAU + " <@123>", miniatura: "javascript:1", botao: botao },
+        { tipo: "imagens", urls: ["javascript:1", "https://media.discordapp.net/a.png"] },
+        { tipo: "texto", texto: "[x](javascript:window.furo=1) " + MAU }, { tipo: "linha" }] },
+    ],
+  });
+  const html = htmlMensagem(msg, null);
+  const perfil = htmlPerfil({ id: "1", nome: MAU, usuario: MAU, bot: true, avatar: "javascript:1", banner: "javascript:1", cor: "red;x:y",
+    criada: 1, idioma: { bandeira: MAU, nome: MAU },
+    comuns: [{ id: "2", nome: MAU, icone: "javascript:1", apelido: MAU, entrou: 1, dono: true, adm: false, nivel: MAU }],
+    cyron: { cartas: MAU, cartasUnicas: 1, sequencia: MAU, melhorSequencia: 2, votos: 3, vitorias: 4, derrotas: 5 } });
+  return { html, perigosMsg: perigos(html), perigosPerfil: perigos(perfil), perfil, furo: !!window.furo,
+    temBotao: /class="bt-ch/.test(html), temOrigem: /↪ .* usou <b>\//.test(html), editada: /\(editada\)/.test(html) };
+}, MAU);
+verdade("botões, cartões novos e origem não viram código", !novos.perigosMsg.length && !novos.furo, JSON.stringify(novos.perigosMsg));
+verdade("o perfil não vira código", !novos.perigosPerfil.length && !novos.furo, JSON.stringify(novos.perigosPerfil));
+verdade("os botões e a origem aparecem", novos.temBotao && novos.temOrigem, novos.html.slice(0, 300));
+verdade("cartão mudado depois de um toque mostra (editada)", novos.editada, novos.html.slice(0, 300));
+verdade("id estranho não vira atalho de perfil", !/data-u="9/.test(novos.html), novos.html.slice(0, 300));
 
 verdade("a página não estourou nenhuma vez", !estouros.length, estouros.slice(0, 2).join(" | "));
 

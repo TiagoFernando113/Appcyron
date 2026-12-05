@@ -120,7 +120,8 @@ function fmt(texto, nomes) {
   let s = esc(String(texto == null ? "" : texto).replace(MARCA_DO_COFRE, ""));
   s = s.replace(/```(?:[a-z]+\n)?([\s\S]*?)```/g, (m, c) => guardarHtml("<pre>" + c + "</pre>"));
   s = s.replace(/`([^`\n]+)`/g, (m, c) => guardarHtml("<code>" + c + "</code>"));
-  s = s.replace(/&lt;@!?(\d+)&gt;/g, (m, id) => men("@" + esc(nu[id] || "usuário")));
+  /* A menção de pessoa abre o perfil dela (o id só tem números). */
+  s = s.replace(/&lt;@!?(\d+)&gt;/g, (m, id) => guardarHtml('<span class="men" data-u="' + id + '">@' + esc(nu[id] || "usuário") + "</span>"));
   s = s.replace(/&lt;@&amp;(\d+)&gt;/g, (m, id) => men("@" + esc(nr[id] || "cargo")));
   s = s.replace(/&lt;#(\d+)&gt;/g, (m, id) => men("#" + esc(nc[id] || canalPeloId(id) || "canal")));
   s = s.replace(/&lt;(a?):(\w{2,32}):(\d{15,25})&gt;/g, (m, a, n, id) => guardarHtml(
@@ -181,22 +182,66 @@ function previa(m) {
     .replace(/<a?:(\w+):\d+>/g, ":$1:").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_~`]/g, "").slice(0, 80);
 }
 
+/* Um botão como o do Discord, só para ver (o app não toca por ninguém). */
+function htmlBotao(b) {
+  const est = { 1: " pri", 3: " ok", 4: " perigo", 5: " link" }[b.estilo] || "";
+  const emo = b.emoji ? (b.emoji.url && urlSegura(b.emoji.url) ? '<img class="emo" alt="" src="' + urlSegura(b.emoji.url) + '">' : esc(b.emoji.texto || "")) : "";
+  const dentro = emo + (b.rotulo ? " " + esc(b.rotulo) : "");
+  if (b.lista) return '<span class="bt-ch lista">' + esc(b.rotulo || "Escolher…") + " ▾</span>";
+  if (b.url && urlSegura(b.url)) return '<a class="bt-ch' + est + '" href="' + urlSegura(b.url) + '" target="_blank" rel="noopener noreferrer">' + dentro + " ↗</a>";
+  return '<span class="bt-ch' + est + (b.desligado ? " off" : "") + '">' + dentro + "</span>";
+}
+
+/* Os componentes (botões, menus e os cartões novos do Discord). */
+function htmlComponentes(blocos, nomes) {
+  return (blocos || []).map((b) => {
+    if (b.tipo === "botoes") return '<div class="bts">' + b.itens.map(htmlBotao).join("") + "</div>";
+    if (b.tipo === "texto") return '<div class="txt">' + fmt(b.texto, nomes) + "</div>";
+    if (b.tipo === "secao") {
+      const mini = urlSegura(b.miniatura);
+      return '<div class="secao"><div class="txt">' + fmt(b.texto, nomes) + "</div>" +
+        (mini ? '<img class="mini" loading="lazy" src="' + mini + '" alt="">' : b.botao ? htmlBotao(b.botao) : "") + "</div>";
+    }
+    if (b.tipo === "imagens") return '<div class="galeria">' + b.urls.map(urlSegura).filter(Boolean).map((u) => '<img loading="lazy" src="' + u + '" alt="">').join("") + "</div>";
+    if (b.tipo === "linha") return '<hr class="sep">';
+    if (b.tipo === "cartao") {
+      const cor = corSegura(b.cor);
+      return '<div class="card v2"' + (cor ? ' style="border-left-color:' + cor + '"' : "") + '><div class="e">' + htmlComponentes(b.blocos, nomes) + "</div></div>";
+    }
+    return "";
+  }).join("");
+}
+
+/* "↪ Fulano usou /help": a resposta não aparece mais caída do nada. */
+function htmlOrigem(i) {
+  if (!i) return "";
+  const quem = esc(i.quem || "alguém");
+  const oque = i.tipo === "comando" ? "usou <b>/" + esc(i.comando || "comando") + "</b>"
+    : i.tipo === "botao" ? "tocou num botão" : i.tipo === "formulario" ? "mandou um formulário" : "usou a CYRON";
+  return '<div class="resp">↪ ' + quem + " " + oque + "</div>";
+}
+
 function htmlMensagem(m, anterior) {
   const cabeca = !anterior || anterior.autor.id !== m.autor.id || anterior.autor.nome !== m.autor.nome ||
-    m.quando - anterior.quando > 5 * 60 * 1000 || m.responde;
+    m.quando - anterior.quando > 5 * 60 * 1000 || m.responde || m.interacao;
+  /* Gente de verdade (não a cópia do espelho) abre o perfil no toque. */
+  const perfil = !m.autor.webhook && /^\d{15,25}$/.test(String(m.autor.id || "")) ? ' data-u="' + m.autor.id + '"' : "";
+  const soCartao = !m.texto && m.editada;
   const resp = m.responde ? E.msgs.find((x) => x.id === m.responde) : null;
   const avatar = urlSegura(m.autor.avatar);
   return '<div class="msg' + (cabeca ? " cabeca" : "") + '" data-id="' + esc(m.id) + '">' +
-    '<div class="av">' + (avatar ? '<img loading="lazy" src="' + avatar + '" alt="">' : "") + "</div>" +
+    '<div class="av"' + perfil + ">" + (avatar ? '<img loading="lazy" src="' + avatar + '" alt="">' : "") + "</div>" +
     '<div class="corpo">' +
     (m.responde ? '<div class="resp">↪ ' + (resp ? esc(resp.autor.nome) + ": " + esc(previa(resp)) : "respondendo a uma mensagem") + "</div>" : "") +
-    (cabeca ? '<div class="lin1"><b>' + esc(m.autor.nome) + "</b>" + (m.autor.bot || m.autor.webhook ? '<span class="selo">' + (m.autor.webhook ? "APP" : "BOT") + "</span>" : "") +
-      '<span class="hora">' + hora(m.quando) + "</span></div>" : "") +
+    htmlOrigem(m.interacao) +
+    (cabeca ? '<div class="lin1"><b' + perfil + ">" + esc(m.autor.nome) + "</b>" + (m.autor.bot || m.autor.webhook ? '<span class="selo">' + (m.autor.webhook ? "APP" : "BOT") + "</span>" : "") +
+      '<span class="hora">' + hora(m.quando) + (soCartao ? " · (editada)" : "") + "</span></div>" : "") +
     (m.texto ? '<div class="txt' + (soEmoji(m.texto) ? " so-emoji" : "") + '">' + fmt(m.texto, m.nomes) + (m.editada ? ' <small class="hora">(editada)</small>' : "") + "</div>" : "") +
     (m.anexos || []).map(htmlAnexo).join("") +
     htmlLerCalendario(m) +
     (m.figurinhas || []).filter((f) => urlSegura(f.url) && !/\.json(\?|$)/.test(f.url)).map((f) => '<img class="fig" loading="lazy" src="' + urlSegura(f.url) + '" alt="' + esc(f.nome) + '" title="' + esc(f.nome) + '">').join("") +
     (m.cartoes || []).map(htmlCartao).join("") +
+    htmlComponentes(m.componentes, m.nomes) +
     "</div></div>";
 }
 
@@ -664,6 +709,7 @@ async function abrirCanal(c) {
   desenharMeio();
   const dm = !!(E.canal && E.canal.tipo === "privado");
   $("nome-c").textContent = E.canal ? (dm ? "@ " : E.canal.tipo === "avisos" ? "📢 " : "# ") + E.canal.nome : "";
+  $("bt-perfil").hidden = !(dm && /^\d{15,25}$/.test(String(E.canal.usuario || "")));
   $("msgs").innerHTML = '<div class="vazio">Carregando…</div>';
   $("escrever").hidden = false;
   const pode = !E.canal || E.canal.escrever;
@@ -692,6 +738,7 @@ async function abrirStatsDoServidor() {
   if (E.modo === "servidor") desenharCanais();
   const s = E.servidores.find((x) => x.id === E.g);
   $("nome-c").textContent = "📊 Visão geral" + (s ? " · " + s.nome : "");
+  $("bt-perfil").hidden = true;
   $("aovivo").hidden = true;
   $("escrever").hidden = true;
   $("msgs").innerHTML = '<div class="vazio">Carregando os números…</div>';
@@ -1054,6 +1101,7 @@ $("texto").addEventListener("keydown", (ev) => {
 $("lista-s").addEventListener("click", (ev) => { const el = ev.target.closest("[data-g]"); if (el) abrirServidor(el.dataset.g); });
 $("lista-c").addEventListener("click", (ev) => { const el = ev.target.closest("[data-c]"); if (el) abrirCanal(el.dataset.c); });
 $("msgs").addEventListener("click", (ev) => {
+  const pu = ev.target.closest("[data-u]"); if (pu) return abrirPerfil(pu.dataset.u);
   const sw = ev.target.closest("[data-fn]"); if (sw) return tocarFuncao(sw.dataset.fn);
   const ac = ev.target.closest("[data-acao]"); if (ac) return tocarAcao(ac.dataset.acao);
   const b = ev.target.closest("[data-ler]"); if (b) lerCalendario(b.dataset.ler);
@@ -1116,3 +1164,55 @@ async function iniciar() {
   }
   if (token) iniciar(); else telaEntrar();
 })();
+
+/* ---------------- 👤 o perfil de uma pessoa ----------------
+   Toque no nome, na foto ou na @ de alguém (ou no 👤 do privado): a conta, os
+   servidores em comum com a CYRON e o que a pessoa tem na CYRON. Tudo o que
+   vem do Discord passa pelo esc: nome de pessoa é texto de estranho. */
+const dataBR = (ms) => (ms ? new Date(ms).toLocaleDateString("pt-BR") : "—");
+
+function htmlPerfil(p) {
+  /* O fundo é uma imagem (src só https), e a cor entra depois pelo DOM: nada de
+     estilo montado com texto que veio de fora. */
+  const av = urlSegura(p.avatar), banner = urlSegura(p.banner);
+  const n = p.cyron || {};
+  const numero = (rotulo, valor) => '<div class="pf-num"><b>' + esc(valor) + "</b>" + esc(rotulo) + "</div>";
+  return '<div class="pf-banner">' + (banner ? '<img src="' + banner + '" alt="">' : "") + "</div>" +
+    '<div class="pf-cab">' + (av ? '<img class="pf-av" src="' + av + '" alt="">' : '<div class="pf-av"></div>') + "</div>" +
+    '<div class="pf-sec"><div class="pf-nome">' + esc(p.nome || p.usuario) + (p.bot ? ' <span class="selo">BOT</span>' : "") + "</div>" +
+      '<div class="pf-sub">@' + esc(p.usuario) + " · conta criada em " + dataBR(p.criada) + "</div>" +
+      (p.idioma ? '<div class="pf-sub">🌐 Lê em ' + esc(p.idioma.bandeira + " " + p.idioma.nome) + "</div>" : '<div class="pf-sub">🌐 Ainda não escolheu o idioma</div>') +
+    "</div>" +
+    '<div class="pf-sec"><h3>Servidores em comum com a CYRON · ' + (p.comuns || []).length + "</h3>" +
+      ((p.comuns || []).map((g) => {
+        const ic = urlSegura(g.icone);
+        return '<div class="pf-srv">' + (ic ? '<img src="' + ic + '" alt="">' : '<div class="ic">' + esc((g.nome || "?").slice(0, 1)) + "</div>") +
+          '<div class="pf-srv-t"><b>' + esc(g.nome) + "</b>" + (g.dono ? '<span class="pf-tag">DONO</span>' : g.adm ? '<span class="pf-tag">ADM</span>' : "") +
+          "<small>" + (g.apelido ? "“" + esc(g.apelido) + "” · " : "") + "desde " + dataBR(g.entrou) + (g.nivel !== null && g.nivel !== undefined ? " · Lv. " + esc(g.nivel) : "") + "</small></div></div>";
+      }).join("") || '<div class="pf-sub">Nenhum servidor com a CYRON.</div>') +
+    "</div>" +
+    '<div class="pf-sec"><h3>Na CYRON</h3><div class="pf-grade">' +
+      numero("cartas", n.cartas || 0) + numero("heróis diferentes", n.cartasUnicas || 0) +
+      numero("dias seguidos no diário", (n.sequencia || 0) + " (melhor " + (n.melhorSequencia || 0) + ")") +
+      numero("votos no top.gg", n.votos || 0) + numero("duelos vencidos", n.vitorias || 0) + numero("duelos perdidos", n.derrotas || 0) +
+    "</div></div>";
+}
+
+async function abrirPerfil(u) {
+  if (!/^\d{15,25}$/.test(String(u || ""))) return;
+  $("perfil-corpo").innerHTML = '<div class="vazio">Carregando o perfil…</div>';
+  $("perfil").hidden = false;
+  try {
+    const p = await api("/visao/pessoa?u=" + encodeURIComponent(u));
+    $("perfil-corpo").innerHTML = htmlPerfil(p);
+    const cor = corSegura(p.cor);
+    if (cor && !p.banner) $("perfil-corpo").querySelector(".pf-banner").style.background = cor;
+  } catch (e) {
+    $("perfil-corpo").innerHTML = '<div class="vazio">Não consegui abrir o perfil: ' + esc(e.message) + "</div>";
+  }
+}
+function fecharPerfil() { $("perfil").hidden = true; }
+$("bt-perfil").addEventListener("click", () => abrirPerfil(E.canal && E.canal.usuario));
+$("perfil-x").addEventListener("click", fecharPerfil);
+$("perfil").addEventListener("click", (ev) => { if (ev.target.id === "perfil") fecharPerfil(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("perfil").hidden) fecharPerfil(); });
