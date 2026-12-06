@@ -169,6 +169,18 @@
   .mbt { border: 0; border-radius: 9px; padding: 9px 16px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
   .mbt-sec { background: var(--linha); color: var(--texto); }
   .mbt-pri { background: var(--azul); color: #fff; }
+  .mbt:disabled { opacity: .45; cursor: default; }
+  .envio-cx { width: min(420px, calc(100vw - 32px)); }
+  .envio-onde { font-weight: 800; font-size: 16px; color: var(--forte); line-height: 1.35; }
+  .envio-previa { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--fundo, #111318); border: 1px solid var(--linha);
+    font-size: 14px; color: var(--texto); white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; }
+  .envio-rot { margin-top: 14px; font-size: 13.5px; color: var(--texto); line-height: 1.4; }
+  .envio-cod { display: block; width: 100%; margin-top: 8px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--linha);
+    background: var(--fundo, #111318); color: var(--forte); font: inherit; font-size: 20px; letter-spacing: .35em; text-align: center; }
+  .envio-cod[hidden] { display: none; }
+  .envio-cod::placeholder { letter-spacing: normal; font-size: 14px; color: var(--texto); opacity: .55; }
+  .envio-dica { margin-top: 10px; font-size: 13px; color: #43B581; }
+  .envio-erro { margin-top: 8px; font-size: 13.5px; color: #F87171; min-height: 1em; }
   /* Botões e cartões novos do Discord (só para ver). */
   .bts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .bt-ch { display: inline-flex; align-items: center; gap: 4px; background: #4e5058; color: #fff; border-radius: 6px;
@@ -403,6 +415,25 @@
 </div>
 <div id="toast" class="toast" hidden></div>
 
+<!-- 🔐 Enviar como CYRON: onde vai cair, o texto, e o código de envio. -->
+<div id="envio" class="modal" hidden>
+  <div class="modal-cx envio-cx">
+    <div class="envio-onde" id="envio-onde"></div>
+    <div class="envio-previa" id="envio-previa"></div>
+    <div id="envio-campos" hidden>
+      <div class="envio-rot" id="envio-rot"></div>
+      <input id="envio-cod" class="envio-cod" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="••••">
+      <input id="envio-cod2" class="envio-cod" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="repita o código" hidden>
+    </div>
+    <div class="envio-dica" id="envio-dica"></div>
+    <div class="envio-erro" id="envio-erro"></div>
+    <div class="modal-bt">
+      <button class="mbt mbt-sec" id="envio-nao">Cancelar</button>
+      <button class="mbt mbt-pri" id="envio-sim">Enviar</button>
+    </div>
+  </div>
+</div>
+
 <!-- O perfil de uma pessoa: servidores em comum com a CYRON e o que ela tem na CYRON. -->
 <div id="perfil" class="modal" hidden>
   <div class="modal-cx perfil-cx">
@@ -412,6 +443,6 @@
 </div>
 
 <!-- Mudou o app.js? Suba este numero: e ele que faz o navegador buscar o novo. -->
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

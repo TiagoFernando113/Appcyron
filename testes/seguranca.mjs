@@ -375,6 +375,59 @@ verdade("a pergunta do estranho aparece, como texto", iaTela.comTexto);
 verdade("a aba mostra o aviso de sem chave, a resposta em edição e o ensinar",
   /Sem chave da IA/.test(iaTela.html) && /id="ia-ed-7"/.test(iaTela.html) && /id="ia-nova-p"/.test(iaTela.html));
 
+/* ---------- 🔐 a janela de enviar como CYRON (06/12/2026) ----------
+   O nome do canal e o texto podem ter vindo de estranhos: só textContent.
+   E o código só sai da janela quando tem de 4 a 8 números (e, ao criar,
+   quando os dois campos batem). */
+const envioTela = await pagina.evaluate(async (MAU) => {
+  E.canal = { tipo: "texto", nome: MAU }; E.g = "x"; E.servidores = [{ id: "x", nome: MAU }];
+  const cx = document.getElementById("envio");
+  const p1 = abrirEnvio(MAU, "digitar", MAU);
+  const injetado = cx.querySelectorAll("script, img, iframe, a, svg, object, embed").length;
+  const onde = document.getElementById("envio-onde").textContent;
+  const previa = document.getElementById("envio-previa").textContent;
+  document.getElementById("envio-nao").click();
+  const cancelou = await p1;
+  const fechou = cx.hidden;
+  const p2 = abrirEnvio("oi", "criar", "");
+  document.getElementById("envio-cod").value = "1234";
+  document.getElementById("envio-cod2").value = "1235";
+  document.getElementById("envio-sim").click();
+  const erroDiferente = document.getElementById("envio-erro").textContent;
+  document.getElementById("envio-cod").value = "12a4";
+  document.getElementById("envio-cod2").value = "12a4";
+  document.getElementById("envio-sim").click();
+  const erroLetra = document.getElementById("envio-erro").textContent;
+  document.getElementById("envio-cod").value = "4829";
+  document.getElementById("envio-cod2").value = "4829";
+  document.getElementById("envio-sim").click();
+  const criou = await p2;
+  const p3 = abrirEnvio("oi", "travado", "x");
+  const travadoDesliga = document.getElementById("envio-sim").disabled;
+  document.getElementById("envio-nao").click(); await p3;
+  E.canal = { tipo: "privado", nome: "Lilith" };
+  const p4 = abrirEnvio("oi", "liberado", "");
+  const dm = document.getElementById("envio-onde").textContent;
+  const semCampo = document.getElementById("envio-campos").hidden;
+  document.getElementById("envio-sim").click();
+  const liberado = await p4;
+  const agora = Date.now();
+  const modos = [modoDoCodigo({ ligado: false }), modoDoCodigo({ ligado: true, criado: false }),
+    modoDoCodigo({ ligado: true, criado: true, liberado_ate: agora + 60000 }), modoDoCodigo({ ligado: true, criado: true, liberado_ate: 0 }),
+    modoDoCodigo({ ligado: true, criado: true, travado_ate: agora + 60000 })];
+  return { injetado, furo: !!window.furo, onde, previa, cancelou, fechou, erroDiferente, erroLetra, criou, travadoDesliga, dm, semCampo, liberado, modos };
+}, MAU);
+verdade("a janela de envio mostra o canal e o texto do estranho como texto, sem virar código",
+  envioTela.injetado === 0 && !envioTela.furo && envioTela.onde.includes(MAU) && envioTela.previa.includes("<script>"), JSON.stringify(envioTela).slice(0, 200));
+verdade("cancelar fecha sem enviar", envioTela.cancelou === null && envioTela.fechou);
+verdade("ao criar, códigos diferentes ou com letra não passam", /não são iguais/.test(envioTela.erroDiferente) && /4 a 8 números/.test(envioTela.erroLetra));
+verdade("e os dois iguais criam", envioTela.criou && envioTela.criou.criar === "4829");
+verdade("travado, o botão de enviar fica desligado", envioTela.travadoDesliga);
+verdade("no privado diz quem vai receber, e liberado não pede código", /^Responder @Lilith como CYRON/.test(envioTela.dm) && envioTela.semCampo &&
+  envioTela.liberado && !envioTela.liberado.codigo);
+verdade("o modo certo para cada estado do código", JSON.stringify(envioTela.modos) === JSON.stringify(["liberado", "criar", "liberado", "digitar", "travado"]),
+  JSON.stringify(envioTela.modos));
+
 verdade("a página não estourou nenhuma vez", !estouros.length, estouros.slice(0, 2).join(" | "));
 
 await navegador.close();
