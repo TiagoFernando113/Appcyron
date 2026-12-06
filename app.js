@@ -71,7 +71,13 @@ async function api(caminho, opc = {}) {
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { token = ""; guardar("cyron-visao-token", null); telaEntrar("Seu login expirou. Entre de novo."); throw new Error("login"); }
   if (r.status === 403 && caminho === "/visao/eu") { telaEntrar("Esta conta do Discord não é dona da CYRON. Entre com a conta que opera o bot."); throw new Error("dono"); }
-  if (!r.ok) throw new Error(j.erro || ("erro " + r.status));
+  if (!r.ok) {
+    /* O status e o corpo vão junto: o envio precisa saber se foi o código
+       (errado, pedir, criar, travado) para reabrir a janela certa. */
+    const e = new Error(j.erro || ("erro " + r.status));
+    e.status = r.status; e.dados = j;
+    throw e;
+  }
   return j;
 }
 
@@ -1159,17 +1165,122 @@ function avisarCanalAoVivo() {
   if (V.ws && V.pronto) V.ws.send(JSON.stringify({ tipo: "canal", c: E.c || "" }));
 }
 
+/* ---------------- 🔐 enviar como CYRON: confirmar + o código ----------------
+
+   Dono, 06/12: confirmar antes de falar como a CYRON, e "ter um código para
+   enviar". A janela diz ONDE a mensagem vai cair e mostra o texto; o código é
+   conferido pelo bot (o app só repassa), e depois de acertar fica liberado por
+   10 minutos naquele login. Bot sem o código (versão antiga): só a confirmação. */
+const COD = { estado: null };
+
+async function estadoDoCodigo() {
+  try { COD.estado = await api("/visao/codigo"); }
+  catch (e) { if (e.message === "login") throw e; COD.estado = { ligado: false }; }
+  return COD.estado;
+}
+
+function ondeVaiCair() {
+  const c = E.canal;
+  if (!c) return "Enviar como CYRON?";
+  if (c.tipo === "privado") return "Responder @" + c.nome + " como CYRON?";
+  const s = E.servidores.find((x) => x.id === E.g);
+  return "Enviar como CYRON em #" + c.nome + (s ? " · " + s.nome : "") + "?";
+}
+
+function textoDaTrava(ate) {
+  const d = new Date(Number(ate) || Date.now());
+  return "🔒 O envio travou por erros no código até " + String(d.getHours()).padStart(2, "0") + ":" +
+    String(d.getMinutes()).padStart(2, "0") + ".";
+}
+
+/* A janela. modo: "criar" | "digitar" | "liberado" | "travado". Resolve
+   { criar }, { codigo }, {} (liberado) ou null (cancelou). Tudo por
+   textContent: o nome do canal e o texto podem ter vindo de estranhos. */
+function abrirEnvio(texto, modo, aviso) {
+  const cx = $("envio"), sim = $("envio-sim"), nao = $("envio-nao"), c1 = $("envio-cod"), c2 = $("envio-cod2");
+  $("envio-onde").textContent = ondeVaiCair();
+  $("envio-previa").textContent = texto.length > 280 ? texto.slice(0, 279) + "…" : texto;
+  c1.value = ""; c2.value = "";
+  $("envio-campos").hidden = modo === "liberado" || modo === "travado";
+  c2.hidden = modo !== "criar";
+  $("envio-rot").textContent = modo === "criar"
+    ? "Crie o seu código de envio (4 a 8 números). Ele vai ser pedido para falar como a CYRON."
+    : "Seu código de envio";
+  $("envio-erro").textContent = aviso || "";
+  const ate = COD.estado && Number(COD.estado.liberado_ate);
+  $("envio-dica").textContent = modo === "liberado" && ate > Date.now()
+    ? "🔓 Liberado por mais " + Math.max(1, Math.round((ate - Date.now()) / 60000)) + " min" : "";
+  sim.textContent = modo === "criar" ? "Criar e enviar" : "Enviar";
+  sim.disabled = modo === "travado";
+  cx.hidden = false;
+  return new Promise((resolve) => {
+    const fechar = (v) => {
+      cx.hidden = true; c1.value = ""; c2.value = "";
+      sim.onclick = nao.onclick = cx.onclick = null;
+      document.removeEventListener("keydown", tecla);
+      resolve(v);
+    };
+    const tecla = (ev) => {
+      if (ev.key === "Escape") fechar(null);
+      else if (ev.key === "Enter" && ev.target && ev.target.tagName === "INPUT") { ev.preventDefault(); sim.click(); }
+    };
+    sim.onclick = () => {
+      if (modo === "liberado") return fechar({});
+      const a = c1.value.trim();
+      if (!/^\d{4,8}$/.test(a)) { $("envio-erro").textContent = "O código tem de 4 a 8 números."; return; }
+      if (modo === "criar" && c2.value.trim() !== a) { $("envio-erro").textContent = "Os dois códigos não são iguais."; return; }
+      fechar(modo === "criar" ? { criar: a } : { codigo: a });
+    };
+    nao.onclick = () => fechar(null);
+    cx.onclick = (ev) => { if (ev.target === cx) fechar(null); };
+    document.addEventListener("keydown", tecla);
+    (modo === "criar" || modo === "digitar" ? c1 : sim).focus();
+  });
+}
+
+function modoDoCodigo(est) {
+  const agora = Date.now();
+  if (!est || !est.ligado) return "liberado";
+  if (Number(est.travado_ate) > agora) return "travado";
+  if (!est.criado) return "criar";
+  return Number(est.liberado_ate) > agora ? "liberado" : "digitar";
+}
+
 async function enviar() {
   const caixa = $("texto"), texto = caixa.value.trim();
   if (!texto || !E.c) return;
-  $("bt-enviar").disabled = true; $("nota").textContent = "Enviando…";
+  $("bt-enviar").disabled = true;
   try {
-    const j = await api("/visao/enviar", { method: "POST", body: JSON.stringify({ c: E.c, texto }) });
-    caixa.value = ""; ajustarCaixa(); mostrarPrevia();
-    if (!E.msgs.some((m) => m.id === j.mensagem.id)) E.msgs.push(j.mensagem);
-    desenharMensagens();
-    $("nota").textContent = "";
-  } catch (e) { $("nota").textContent = "Não foi: " + e.message; }
+    const est = await estadoDoCodigo();
+    let modo = modoDoCodigo(est);
+    let aviso = modo === "travado" ? textoDaTrava(est.travado_ate) : "";
+    for (let volta = 0; volta < 8; volta++) {
+      const r = await abrirEnvio(texto, modo, aviso);
+      if (!r) break; // cancelou: o texto continua na caixa
+      try {
+        if (r.criar) COD.estado = await api("/visao/codigo", { method: "POST", body: JSON.stringify({ acao: "criar", novo: r.criar }) });
+        $("nota").textContent = "Enviando…";
+        const j = await api("/visao/enviar", { method: "POST",
+          body: JSON.stringify(Object.assign({ c: E.c, texto }, r.codigo ? { codigo: r.codigo } : {})) });
+        if (COD.estado) COD.estado.liberado_ate = j.liberado_ate || 0;
+        caixa.value = ""; ajustarCaixa(); mostrarPrevia();
+        if (!E.msgs.some((m) => m.id === j.mensagem.id)) E.msgs.push(j.mensagem);
+        desenharMensagens();
+        $("nota").textContent = "";
+        break;
+      } catch (e) {
+        $("nota").textContent = "";
+        const k = e.dados && e.dados.codigo;
+        if (k === "errado") { modo = "digitar"; aviso = "Código errado. " + (Number(e.dados.restam) || 0) + " tentativa(s) antes de travar."; continue; }
+        if (k === "pedir") { modo = "digitar"; aviso = ""; continue; }
+        if (k === "criar") { modo = "criar"; aviso = ""; continue; }
+        if (k === "existe") { modo = "digitar"; aviso = "Já existe um código. Digite o seu."; continue; }
+        if (k === "travado") { modo = "travado"; aviso = textoDaTrava(e.dados.travado_ate); continue; }
+        if (e.message !== "login") $("nota").textContent = "Não foi: " + e.message;
+        break;
+      }
+    }
+  } catch (e) { if (e.message !== "login") $("nota").textContent = "Não foi: " + e.message; }
   $("bt-enviar").disabled = false;
   caixa.focus();
 }
