@@ -287,6 +287,13 @@
   .card { margin-top: 6px; background: var(--cartao); border-left: 4px solid var(--linha); border-radius: 6px; padding: 10px 12px;
     max-width: 520px; display: flex; gap: 12px; }
   .card .e { flex: 1; min-width: 0; }
+  /* O cartão no tamanho do Discord (dono, 08/12: no app o top 5 do quadro de
+     idiomas quebrava linha e no Discord não): texto 14px, emoji 18px. */
+  .card .txt { font-size: 14px; line-height: 1.45; }
+  .card .txt .emo { width: 18px; height: 18px; vertical-align: -4px; }
+  /* O top 5 alinha barra, quantidade e nível dentro do código: precisa de
+     letra de largura fixa e de não quebrar no meio. */
+  .card .txt code { font-size: 12px; font-family: ui-monospace, "Cascadia Mono", Consolas, "Roboto Mono", "Courier New", monospace; white-space: pre; }
   .card .ca { font-size: 13px; font-weight: 600; color: var(--forte); margin-bottom: 4px; }
   .card .ct { font-weight: 700; color: var(--forte); margin-bottom: 4px; }
   .card .cf { margin-top: 6px; }
@@ -443,6 +450,6 @@
 </div>
 
 <!-- Mudou o app.js? Suba este numero: e ele que faz o navegador buscar o novo. -->
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
